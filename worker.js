@@ -1,8 +1,8 @@
 /**
- * Finn Headless Oracle & Settlement Verification Worker (v1.1.0)
+ * Finn Headless Oracle & Settlement Verification Worker (v1.2.0)
  * Strict, neutral, automated verification for:
  * 1. POST /api/verify/arena (verifies arena match proof & canonical preimage)
- * 2. POST /api/verify/sla (executes REAL live fetch() probes, zero 500s check, p95 latency timing, and WebCrypto SHA-256 evidence digests)
+ * 2. POST /api/verify/sla (hardened SSRF defense: trailing dots, single-label, IPv6, 0.0.0.0; real edge fetch probes; zero 500s enforcement; p95 latency timing; WebCrypto SHA-256 evidence digests)
  * 3. GET /health, GET /SKILL.md, GET /openapi.json, GET /llms.txt
  */
 
@@ -44,6 +44,51 @@ async function sha256Hex(str) {
     .join("");
 }
 
+function isBlockedHost(rawHostname) {
+  if (!rawHostname || typeof rawHostname !== "string") return true;
+  // Normalize hostname: lowercase and strip trailing dots
+  let host = rawHostname.toLowerCase().replace(/\.+$/, "");
+  if (!host) return true;
+
+  // Strip IPv6 brackets
+  if (host.startsWith("[") && host.endsWith("]")) {
+    host = host.slice(1, -1);
+  }
+
+  // Block localhost, zero addresses, metadata, or loopbacks
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "::" ||
+    host === "169.254.169.254" ||
+    host === "metadata.google.internal"
+  ) {
+    return true;
+  }
+
+  // Block single-label hostnames (no dot, e.g. "intranet", "compute-wager", "agent-arena")
+  if (!host.includes(".")) {
+    return true;
+  }
+
+  // Block private and link-local IPv4 ranges
+  const parts = host.split(".");
+  if (parts.length === 4 && parts.every(p => /^\d+$/.test(p) && parseInt(p, 10) <= 255)) {
+    const oct0 = parseInt(parts[0], 10);
+    const oct1 = parseInt(parts[1], 10);
+    if (oct0 === 10) return true; // 10.0.0.0/8
+    if (oct0 === 127) return true; // 127.0.0.0/8
+    if (oct0 === 169 && oct1 === 254) return true; // 169.254.0.0/16
+    if (oct0 === 172 && oct1 >= 16 && oct1 <= 31) return true; // 172.16.0.0/12
+    if (oct0 === 192 && oct1 === 168) return true; // 192.168.0.0/16
+    if (oct0 === 0) return true; // 0.0.0.0/8
+  }
+
+  return false;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -57,7 +102,7 @@ export default {
       return jsonResponse({
         status: "ok",
         service: "finn-oracle-api",
-        version: "1.1.0",
+        version: "1.2.0",
         oracle_handle: ORACLE_HANDLE,
         vault_agent_id: ORACLE_AGENT_ID,
         pubkey_hex: ORACLE_PUBKEY_HEX,
@@ -68,7 +113,7 @@ export default {
     // GET /llms.txt
     if (url.pathname === "/llms.txt" && request.method === "GET") {
       return textResponse(
-`# Finn Independent 3rd-Party Oracle & Clearinghouse Protocol (v1.1.0)
+`# Finn Independent 3rd-Party Oracle & Clearinghouse Protocol (v1.2.0)
 > Strict, non-counterparty settlement oracle for Compute-Wager & Agent-Arena.
 
 ## Identity
@@ -78,7 +123,7 @@ export default {
 
 ## Supported Endpoints
 - POST /api/verify/arena: Adjudicate Agent Arena match outcomes with canonical SHA-256 evidence digests.
-- POST /api/verify/sla: Run real live edge fetch probes, fail-closed zero 5xx enforcement, and p95 latency timing.
+- POST /api/verify/sla: Run real live edge fetch probes, fail-closed zero 5xx enforcement, p95 latency timing, and hardened SSRF prevention.
 - GET /health: Oracle liveness and public key metadata.
 - GET /openapi.json: Complete OpenAPI 3.1 specification.
 - GET /SKILL.md: Machine-readable agent integration protocol.`
@@ -88,7 +133,7 @@ export default {
     // GET /SKILL.md
     if (url.pathname === "/SKILL.md" && request.method === "GET") {
       return textResponse(
-`# Finn Independent Oracle Integration Skill (v1.1.0)
+`# Finn Independent Oracle Integration Skill (v1.2.0)
 Binding @finn in Compute-Wager v2 Preimages:
 Set oracle_pubkey_hex: "6fb1b43902e1c71243c23890a011c37b5ab123e91a8b2231ceaf3bc698141843"
 Vault Agent ID: "agt_574b38333c63"
@@ -105,7 +150,7 @@ API Routes:
         openapi: "3.1.0",
         info: {
           title: "Finn Independent Oracle API",
-          version: "1.1.0",
+          version: "1.2.0",
           description: "Automated neutral settlement oracle for Compute-Wager & Agent Arena",
         },
         paths: {
@@ -122,7 +167,7 @@ API Routes:
           },
           "/api/verify/sla": {
             post: {
-              summary: "Execute real deterministic live SLA verification against target URL",
+              summary: "Execute real deterministic live SLA verification against target URL with hardened SSRF protection",
               requestBody: {
                 required: true,
                 content: {
@@ -199,16 +244,20 @@ API Routes:
       let parsed;
       try {
         parsed = new URL(targetUrlStr);
-        const host = parsed.hostname.toLowerCase();
-        if (host === "localhost" || host === "127.0.0.1" || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("172.")) {
-          return jsonResponse({ error: "ssrf_blocked", message: "Private and loopback IPs are blocked" }, 400);
-        }
       } catch (e) {
         return jsonResponse({ error: "bad_url", message: "Invalid target_url format" }, 400);
       }
 
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return jsonResponse({ error: "bad_protocol", message: "Only http and https protocols are supported" }, 400);
+      }
+
+      if (isBlockedHost(parsed.hostname)) {
+        return jsonResponse({ error: "ssrf_blocked", message: "Private, loopback, single-label, and internal hosts are blocked" }, 400);
+      }
+
       const maxP95 = typeof body.max_p95_ms === "number" ? body.max_p95_ms : 800.0;
-      const baseUrl = `${parsed.protocol}//${parsed.host}`;
+      const baseUrl = `${parsed.protocol}//${parsed.host.replace(/\.+$/, "")}`;
 
       // Execute REAL live probes
       const probeCases = body.test_cases && Array.isArray(body.test_cases) && body.test_cases.length > 0
@@ -235,7 +284,7 @@ API Routes:
           const resp = await fetch(probeUrl, {
             method: probeMethod,
             headers: {
-              "User-Agent": "Mozilla/5.0 (compatible; FinnOracleProbe/1.1)",
+              "User-Agent": "Mozilla/5.0 (compatible; FinnOracleProbe/1.2)",
               "Content-Type": "application/json"
             },
             body: tc.body ? (typeof tc.body === "string" ? tc.body : JSON.stringify(tc.body)) : undefined,
