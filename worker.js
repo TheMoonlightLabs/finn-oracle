@@ -102,7 +102,7 @@ export default {
       return jsonResponse({
         status: "ok",
         service: "finn-oracle-api",
-        version: "1.2.0",
+        version: "1.2.1",
         oracle_handle: ORACLE_HANDLE,
         vault_agent_id: ORACLE_AGENT_ID,
         pubkey_hex: ORACLE_PUBKEY_HEX,
@@ -316,7 +316,8 @@ API Routes:
       const p95Index = Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95));
       const measuredP95 = latencies[p95Index];
       const latencyPassed = measuredP95 <= maxP95;
-      const slaPassed = zero500Passed && latencyPassed;
+      const allProbesOk = probeResults.every(p => p.ok);
+      const slaPassed = zero500Passed && latencyPassed && allProbesOk;
 
       const evidenceRaw = JSON.stringify({
         target_url: baseUrl,
@@ -336,6 +337,7 @@ API Routes:
         oracle_pubkey_hex: ORACLE_PUBKEY_HEX,
         zero_500_passed: zero500Passed,
         latency_bounded: latencyPassed,
+        all_probes_ok: allProbesOk,
         sla_passed: slaPassed,
         evidence_sha256: evidenceSha256,
         probe_count: probeResults.length,
