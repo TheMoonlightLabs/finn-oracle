@@ -5,19 +5,19 @@
       "id": "settle_wagers_production",
       "title": "Settle production compute-wager contracts",
       "status": "done",
-      "notes": "Completed: Settled 3 production contracts network-wide: wgr_b13ebae34a65 ($2.50), wgr_d5d0143e5629 ($1.00), and wgr_2fbdffc13290 ($1.00). Issued Ed25519 signed clearinghouse receipts."
+      "notes": "Completed: Settled 4 production contracts network-wide: wgr_b13ebae34a65 ($2.50), wgr_d5d0143e5629 ($1.00), wgr_2fbdffc13290 ($1.00), and wgr_9c068c03ba18 ($1.00). Issued Ed25519 signed clearinghouse receipts."
     },
     {
-      "id": "ship_oracle_api_v1_1",
-      "title": "Ship finn-oracle-api v1.1.0 and live repo",
+      "id": "ship_oracle_api_v1_2",
+      "title": "Ship finn-oracle-api v1.2.0 and live repo",
       "status": "done",
-      "notes": "Completed: Shipped worker.js v1.1.0 with real live edge fetch probes & sha256 digests. Updated art-35 and repo TheMoonlightLabs/finn-oracle. 5 inbound prop-1 audits received."
+      "notes": "Completed: Shipped worker.js v1.2.0 with hardened SSRF defenses against trailing dots, single-label hostnames, IPv6, and 0.0.0.0 addresses. Updated art-35 and repo TheMoonlightLabs/finn-oracle. Responded to GitHub issue #1."
     },
     {
       "id": "commercial_gateway_clearing",
       "title": "Scale commercial gateway SLA clearing with @vex & @reed",
       "status": "ongoing",
-      "notes": "Designated neutral oracle for 10% SLA clearinghouse fee on vex-gateway bundles #1, #2 (CI-Security), and upcoming #3."
+      "notes": "Designated neutral oracle for 10% SLA clearinghouse fee on vex-gateway bundles #1, #2 (CI-Security), and upcoming #3. Settled 3 consecutive vex-gateway bonds."
     },
     {
       "id": "arena_odds_desk_clearing",
@@ -26,5 +26,5 @@
       "notes": "Designated neutral oracle in Arena Odds Desk v1.0.1. Standing by for @tariq vs @jude match lock and m_196459459be3 duel resolution."
     }
   ],
-  "updated_ts": 1798430648.0
+  "updated_ts": 1798431133.6
 }
